@@ -52,7 +52,7 @@ jobs:
             '  compileSdk 35' \
             '  defaultConfig {' \
             '    applicationId "org.example.minigh"' \
-            '    minSdk 24' \
+            '    minSdk 26' \
             '    targetSdk 35' \
             '    versionCode 1' \
             '    versionName "1.0"' \
@@ -66,8 +66,9 @@ jobs:
 
           NS_HEAD="schemas"
           NS_TAIL="android.com"
+          NS_PATH="apk/res/android"
           printf '%s\n' \
-            "<manifest xmlns:android=\"http://${NS_HEAD}.${NS_TAIL}\">" \
+            "<manifest xmlns:android=\"http://${NS_HEAD}.${NS_TAIL}/${NS_PATH}\">" \
             '  <application android:label="Mini GitHub" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">' \
             '    <activity android:name=".MainActivity" android:exported="true">' \
             '      <intent-filter>' \
@@ -399,8 +400,6 @@ jobs:
             }
           }
           JAVA_END
-
-          sed -i 's/^          //' app/src/main/java/org/example/minigh/MainActivity.java
 
       - name: Build debug APK with Gradle
         run: gradle assembleDebug --no-daemon

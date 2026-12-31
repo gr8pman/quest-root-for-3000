@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,12 +21,13 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            git zip unzip openjdk-17-jdk autoconf libtool pkg-config \
-            zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 \
-            cmake libffi-dev libssl-dev automake gettext
+          sudo apt-get install -y --no-install-recommends \
+            git zip unzip openjdk-17-jdk autoconf automake libtool \
+            pkg-config zlib1g-dev libncurses-dev libncursesw5-dev \
+            libtinfo6 cmake libffi-dev libssl-dev gettext patch \
+            build-essential
 
-      - name: Prepare stable Android SDK packages
+      - name: Prepare Android SDK and sdkmanager wrapper
         run: |
           SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
           mkdir -p "$SDK_DIR/tools/bin"
@@ -34,36 +36,57 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             --sdk_root="$SDK_DIR" \
             "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-          cat <<'EOF' > "$SDK_DIR/tools/bin/sdkmanager"
-          #!/usr/bin/env bash
-          args=()
-          for a in "$@"; do
-            if [[ "$a" == build-tools\;*rc* ]]; then
-              args+=("build-tools;36.0.0")
-            else
-              args+=("$a")
-            fi
-          done
-          exec "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${args[@]}"
-          EOF
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+          printf '%s\n' \
+            '#!/usr/bin/env bash' \
+            'args=()' \
+            'for a in "$@"; do' \
+            '  if [[ "$a" == build-tools\;*rc* ]]; then' \
+            '    args+=("build-tools;35.0.0")' \
+            '  else' \
+            '    args+=("$a")' \
+            '  fi' \
+            'done' \
+            'exec "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${args[@]}"' \
+            > "$SDK_DIR/tools/bin/sdkmanager"
           chmod +x "$SDK_DIR/tools/bin/sdkmanager"
 
-      - name: Install Buildozer and Cython
+      - name: Write clean buildozer.spec
+        run: |
+          printf '%s\n' \
+            '[app]' \
+            'title = Mini GitHub' \
+            'package.name = minigh' \
+            'package.domain = org.example' \
+            'source.dir = .' \
+            'source.include_exts = py,json' \
+            'version = 1.0' \
+            'requirements = python3,kivy==2.3.1' \
+            'orientation = landscape' \
+            'fullscreen = 0' \
+            'android.api = 35' \
+            'android.minapi = 24' \
+            'android.ndk = 27c' \
+            'android.archs = arm64-v8a' \
+            'android.accept_sdk_license = True' \
+            'android.skip_update = False' \
+            '' \
+            '[buildozer]' \
+            'log_level = 2' \
+            'warn_on_root = 0' \
+            > buildozer.spec
+
+      - name: Install Buildozer and build APK
         run: |
           python -m venv .venv
           source .venv/bin/activate
-          pip install --upgrade pip setuptools wheel
-          pip install buildozer cython==0.29.36
-
-      - name: Build APK with Buildozer
-        run: |
-          source .venv/bin/activate
-          printf '\nandroid.accept_sdk_license = True\n' >> buildozer.spec
+          pip install --upgrade pip "setuptools<75" wheel
+          pip install "buildozer==1.5.0" "cython==0.29.36"
           yes | buildozer -v android debug
 
       - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: package

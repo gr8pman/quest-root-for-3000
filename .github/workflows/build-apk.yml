@@ -8,86 +8,403 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install system dependencies
+      - name: Generate native Android project
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            git zip unzip openjdk-17-jdk autoconf automake libtool \
-            pkg-config zlib1g-dev libncurses-dev libncursesw5-dev \
-            libtinfo6 cmake libffi-dev libssl-dev gettext patch \
-            build-essential
+          mkdir -p app/src/main/java/org/example/minigh app/src/main/res/values
 
-      - name: Prepare Android SDK and sdkmanager wrapper
-        run: |
-          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_DIR/tools/bin"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            --sdk_root="$SDK_DIR" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            --sdk_root="$SDK_DIR" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
           printf '%s\n' \
-            '#!/usr/bin/env bash' \
-            'args=()' \
-            'for a in "$@"; do' \
-            '  if [[ "$a" == build-tools\;*rc* ]]; then' \
-            '    args+=("build-tools;35.0.0")' \
-            '  else' \
-            '    args+=("$a")' \
-            '  fi' \
-            'done' \
-            'exec "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${args[@]}"' \
-            > "$SDK_DIR/tools/bin/sdkmanager"
-          chmod +x "$SDK_DIR/tools/bin/sdkmanager"
+            'pluginManagement {' \
+            '  repositories {' \
+            '    google()' \
+            '    mavenCentral()' \
+            '    gradlePluginPortal()' \
+            '  }' \
+            '}' \
+            'dependencyResolutionManagement {' \
+            '  repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)' \
+            '  repositories {' \
+            '    google()' \
+            '    mavenCentral()' \
+            '  }' \
+            '}' \
+            'rootProject.name = "MiniGitHub"' \
+            'include(":app")' \
+            > settings.gradle
 
-      - name: Write clean buildozer.spec
-        run: |
           printf '%s\n' \
-            '[app]' \
-            'title = Mini GitHub' \
-            'package.name = minigh' \
-            'package.domain = org.example' \
-            'source.dir = .' \
-            'source.include_exts = py,json' \
-            'version = 1.0' \
-            'requirements = python3,kivy==2.3.1' \
-            'orientation = landscape' \
-            'fullscreen = 0' \
-            'android.api = 35' \
-            'android.minapi = 24' \
-            'android.ndk = 27c' \
-            'android.archs = arm64-v8a' \
-            'android.accept_sdk_license = True' \
-            'android.skip_update = False' \
-            '' \
-            '[buildozer]' \
-            'log_level = 2' \
-            'warn_on_root = 0' \
-            > buildozer.spec
+            'plugins {' \
+            '  id "com.android.application" version "8.7.3" apply false' \
+            '}' \
+            > build.gradle
 
-      - name: Install Buildozer and build APK
-        run: |
-          python -m venv .venv
-          source .venv/bin/activate
-          pip install --upgrade pip "setuptools<75" wheel
-          pip install "buildozer==1.5.0" "cython==0.29.36"
-          yes | buildozer -v android debug
+          printf '%s\n' \
+            'org.gradle.jvmargs=-Xmx2048m' \
+            'android.useAndroidX=true' \
+            > gradle.properties
+
+          printf '%s\n' \
+            'plugins {' \
+            '  id "com.android.application"' \
+            '}' \
+            'android {' \
+            '  namespace "org.example.minigh"' \
+            '  compileSdk 35' \
+            '  defaultConfig {' \
+            '    applicationId "org.example.minigh"' \
+            '    minSdk 24' \
+            '    targetSdk 35' \
+            '    versionCode 1' \
+            '    versionName "1.0"' \
+            '  }' \
+            '  compileOptions {' \
+            '    sourceCompatibility JavaVersion.VERSION_17' \
+            '    targetCompatibility JavaVersion.VERSION_17' \
+            '  }' \
+            '}' \
+            > app/build.gradle
+
+          printf '%s\n' \
+            '<manifest xmlns:android="http://android.com">' \
+            '  <application android:label="Mini GitHub" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">' \
+            '    <activity android:name=".MainActivity" android:exported="true">' \
+            '      <intent-filter>' \
+            '        <action android:name="android.intent.action.MAIN" />' \
+            '        <category android:name="android.intent.category.LAUNCHER" />' \
+            '      </intent-filter>' \
+            '    </activity>' \
+            '  </application>' \
+            '</manifest>' \
+            > app/src/main/AndroidManifest.xml
+
+          cat << 'JAVA_END' > app/src/main/java/org/example/minigh/MainActivity.java
+          package org.example.minigh;
+
+          import android.app.Activity;
+          import android.app.AlertDialog;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.os.Bundle;
+          import android.text.Editable;
+          import android.text.TextWatcher;
+          import android.view.Gravity;
+          import android.widget.Button;
+          import android.widget.EditText;
+          import android.widget.HorizontalScrollView;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+          import java.io.File;
+          import java.nio.charset.StandardCharsets;
+          import java.nio.file.Files;
+          import java.text.SimpleDateFormat;
+          import java.util.ArrayList;
+          import java.util.Collections;
+          import java.util.Date;
+          import java.util.Iterator;
+          import java.util.List;
+          import java.util.Locale;
+          import java.util.UUID;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          public class MainActivity extends Activity {
+            private JSONObject data;
+            private String activeFile;
+            private boolean updatingEditor = false;
+            private File storeFile;
+            private Button branchBtn;
+            private LinearLayout fileBar;
+            private EditText editor;
+            private EditText commitInput;
+
+            @Override
+            protected void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              storeFile = new File(getFilesDir(), "repo_data.json");
+              loadData();
+
+              LinearLayout root = new LinearLayout(this);
+              root.setOrientation(LinearLayout.VERTICAL);
+              root.setBackgroundColor(Color.parseColor("#0D1117"));
+              root.setPadding(16, 16, 16, 16);
+
+              LinearLayout top = new LinearLayout(this);
+              top.setOrientation(LinearLayout.HORIZONTAL);
+              branchBtn = makeBtn("", "#21262D");
+              branchBtn.setOnClickListener(v -> pickBranch());
+              Button addBranch = makeBtn("+ Branch", "#21262D");
+              addBranch.setOnClickListener(v -> promptText("New branch", "feature-1", this::createBranch));
+              Button addFile = makeBtn("+ File", "#21262D");
+              addFile.setOnClickListener(v -> promptText("New file", "example.py", this::createFile));
+              Button historyBtn = makeBtn("History", "#21262D");
+              historyBtn.setOnClickListener(v -> showHistory());
+              top.addView(branchBtn);
+              top.addView(addBranch);
+              top.addView(addFile);
+              top.addView(historyBtn);
+              root.addView(top);
+
+              HorizontalScrollView fileScroll = new HorizontalScrollView(this);
+              fileBar = new LinearLayout(this);
+              fileBar.setOrientation(LinearLayout.HORIZONTAL);
+              fileBar.setPadding(0, 12, 0, 12);
+              fileScroll.addView(fileBar);
+              root.addView(fileScroll);
+
+              editor = new EditText(this);
+              editor.setBackgroundColor(Color.parseColor("#161B22"));
+              editor.setTextColor(Color.parseColor("#E6EDF3"));
+              editor.setTypeface(Typeface.MONOSPACE);
+              editor.setTextSize(15);
+              editor.setGravity(Gravity.TOP | Gravity.START);
+              editor.setPadding(20, 20, 20, 20);
+              editor.setLayoutParams(new LinearLayout.LayoutParams(
+                  LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+              editor.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable s) {
+                  if (updatingEditor || activeFile == null) return;
+                  try {
+                    currentBranch().getJSONObject("files").put(activeFile, s.toString());
+                    saveData();
+                  } catch (Exception ignored) {}
+                }
+              });
+              root.addView(editor);
+
+              LinearLayout bottom = new LinearLayout(this);
+              bottom.setOrientation(LinearLayout.HORIZONTAL);
+              bottom.setPadding(0, 12, 0, 0);
+              commitInput = new EditText(this);
+              commitInput.setHint("Commit message");
+              commitInput.setHintTextColor(Color.parseColor("#8B949E"));
+              commitInput.setTextColor(Color.parseColor("#E6EDF3"));
+              commitInput.setBackgroundColor(Color.parseColor("#161B22"));
+              commitInput.setPadding(16, 12, 16, 12);
+              commitInput.setLayoutParams(new LinearLayout.LayoutParams(
+                  0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+              Button commitBtn = makeBtn("Commit", "#238636");
+              commitBtn.setOnClickListener(v -> commitChanges());
+              bottom.addView(commitInput);
+              bottom.addView(commitBtn);
+              root.addView(bottom);
+
+              setContentView(root);
+              refreshUI();
+            }
+
+            private Button makeBtn(String label, String hex) {
+              Button b = new Button(this);
+              b.setText(label);
+              b.setAllCaps(false);
+              b.setTextColor(Color.parseColor("#E6EDF3"));
+              b.setBackgroundColor(Color.parseColor(hex));
+              LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                  LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+              lp.setMargins(0, 0, 10, 0);
+              b.setLayoutParams(lp);
+              return b;
+            }
+
+            private void loadData() {
+              try {
+                if (storeFile.exists()) {
+                  String raw = new String(Files.readAllBytes(storeFile.toPath()), StandardCharsets.UTF_8);
+                  data = new JSONObject(raw);
+                  return;
+                }
+              } catch (Exception ignored) {}
+              try {
+                JSONObject files = new JSONObject();
+                files.put("README.md", "# my-project\n\nEdit files and tap Commit.\n");
+                files.put("app.py", "print('Hello world')\n");
+                JSONObject main = new JSONObject();
+                main.put("files", files);
+                main.put("commits", new JSONArray());
+                JSONObject branches = new JSONObject();
+                branches.put("main", main);
+                data = new JSONObject();
+                data.put("branch", "main");
+                data.put("branches", branches);
+              } catch (Exception ignored) {}
+            }
+
+            private void saveData() {
+              try {
+                Files.write(storeFile.toPath(), data.toString(2).getBytes(StandardCharsets.UTF_8));
+              } catch (Exception ignored) {}
+            }
+
+            private JSONObject currentBranch() throws Exception {
+              return data.getJSONObject("branches").getJSONObject(data.getString("branch"));
+            }
+
+            private void refreshUI() {
+              try {
+                branchBtn.setText("Branch: " + data.getString("branch"));
+                fileBar.removeAllViews();
+                JSONObject files = currentBranch().getJSONObject("files");
+                List<String> names = new ArrayList<>();
+                Iterator<String> it = files.keys();
+                while (it.hasNext()) names.add(it.next());
+                Collections.sort(names);
+                if (names.isEmpty()) {
+                  activeFile = null;
+                  updatingEditor = true;
+                  editor.setText("");
+                  updatingEditor = false;
+                  return;
+                }
+                if (activeFile == null || !files.has(activeFile)) {
+                  activeFile = names.get(0);
+                }
+                for (String name : names) {
+                  Button tab = makeBtn(name, name.equals(activeFile) ? "#1F6FEB" : "#21262D");
+                  tab.setOnClickListener(v -> {
+                    activeFile = name;
+                    refreshUI();
+                  });
+                  fileBar.addView(tab);
+                }
+                updatingEditor = true;
+                editor.setText(files.getString(activeFile));
+                updatingEditor = false;
+              } catch (Exception ignored) {}
+            }
+
+            private interface TextCallback { void run(String value); }
+
+            private void promptText(String title, String hint, TextCallback cb) {
+              EditText input = new EditText(this);
+              input.setHint(hint);
+              new AlertDialog.Builder(this)
+                  .setTitle(title)
+                  .setView(input)
+                  .setPositiveButton("Create", (d, w) -> {
+                    String val = input.getText().toString().trim();
+                    if (!val.isEmpty()) cb.run(val);
+                  })
+                  .setNegativeButton("Cancel", null)
+                  .show();
+            }
+
+            private void createFile(String name) {
+              try {
+                JSONObject files = currentBranch().getJSONObject("files");
+                if (!files.has(name)) files.put(name, "");
+                activeFile = name;
+                saveData();
+                refreshUI();
+              } catch (Exception ignored) {}
+            }
+
+            private void createBranch(String name) {
+              try {
+                JSONObject branches = data.getJSONObject("branches");
+                if (branches.has(name)) return;
+                JSONObject cur = currentBranch();
+                JSONObject copy = new JSONObject();
+                copy.put("files", new JSONObject(cur.getJSONObject("files").toString()));
+                copy.put("commits", new JSONArray(cur.getJSONArray("commits").toString()));
+                branches.put(name, copy);
+                data.put("branch", name);
+                saveData();
+                refreshUI();
+              } catch (Exception ignored) {}
+            }
+
+            private void pickBranch() {
+              try {
+                JSONObject branches = data.getJSONObject("branches");
+                List<String> list = new ArrayList<>();
+                Iterator<String> it = branches.keys();
+                while (it.hasNext()) list.add(it.next());
+                Collections.sort(list);
+                String[] arr = list.toArray(new String[0]);
+                new AlertDialog.Builder(this)
+                    .setTitle("Switch branch")
+                    .setItems(arr, (d, which) -> {
+                      try {
+                        data.put("branch", arr[which]);
+                        activeFile = null;
+                        saveData();
+                        refreshUI();
+                      } catch (Exception ignored) {}
+                    })
+                    .show();
+              } catch (Exception ignored) {}
+            }
+
+            private void commitChanges() {
+              try {
+                String msg = commitInput.getText().toString().trim();
+                if (msg.isEmpty()) msg = "Update files";
+                JSONObject branch = currentBranch();
+                JSONObject entry = new JSONObject();
+                entry.put("id", UUID.randomUUID().toString().substring(0, 7));
+                entry.put("msg", msg);
+                entry.put("time", new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date()));
+                entry.put("snapshot", new JSONObject(branch.getJSONObject("files").toString()));
+                JSONArray updated = new JSONArray();
+                updated.put(entry);
+                JSONArray existing = branch.getJSONArray("commits");
+                for (int i = 0; i < existing.length(); i++) updated.put(existing.getJSONObject(i));
+                branch.put("commits", updated);
+                commitInput.setText("");
+                saveData();
+              } catch (Exception ignored) {}
+            }
+
+            private void showHistory() {
+              try {
+                JSONArray commits = currentBranch().getJSONArray("commits");
+                ScrollView scroll = new ScrollView(this);
+                LinearLayout list = new LinearLayout(this);
+                list.setOrientation(LinearLayout.VERTICAL);
+                list.setPadding(24, 16, 24, 16);
+                AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle("Commit history")
+                    .setView(scroll)
+                    .setNegativeButton("Close", null)
+                    .create();
+                if (commits.length() == 0) {
+                  TextView empty = new TextView(this);
+                  empty.setText("No commits yet.");
+                  list.addView(empty);
+                } else {
+                  for (int i = 0; i < commits.length(); i++) {
+                    JSONObject c = commits.getJSONObject(i);
+                    Button item = makeBtn(
+                        "Restore: " + c.getString("id") + "  " + c.getString("msg") + " (" + c.getString("time") + ")",
+                        "#21262D");
+                    JSONObject snap = c.getJSONObject("snapshot");
+                    item.setOnClickListener(v -> {
+                      try {
+                        currentBranch().put("files", new JSONObject(snap.toString()));
+                        saveData();
+                        refreshUI();
+                        dialog.dismiss();
+                      } catch (Exception ignored) {}
+                    });
+                    list.addView(item);
+                  }
+                }
+                scroll.addView(list);
+                dialog.show();
+              } catch (Exception ignored) {}
+            }
+          }
+          JAVA_END
+
+          sed -i 's/^          //' app/src/main/java/org/example/minigh/MainActivity.java
+
+      - name: Build debug APK with Gradle
+        run: gradle assembleDebug --no-daemon
 
       - name: Upload APK artifact
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: package
-          path: bin/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk

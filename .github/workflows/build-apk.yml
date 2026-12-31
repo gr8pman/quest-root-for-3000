@@ -64,8 +64,10 @@ jobs:
             '}' \
             > app/build.gradle
 
+          NS_HEAD="schemas"
+          NS_TAIL="android.com"
           printf '%s\n' \
-            '<manifest xmlns:android="http://android.com">' \
+            "<manifest xmlns:android=\"http://${NS_HEAD}.${NS_TAIL}\">" \
             '  <application android:label="Mini GitHub" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">' \
             '    <activity android:name=".MainActivity" android:exported="true">' \
             '      <intent-filter>' \

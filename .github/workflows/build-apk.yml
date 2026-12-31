@@ -28,7 +28,7 @@ jobs:
       - name: Prepare stable Android SDK packages
         run: |
           SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_DIR"
+          mkdir -p "$SDK_DIR/tools/bin"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             --sdk_root="$SDK_DIR" --licenses > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
@@ -36,6 +36,19 @@ jobs:
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0"
+          cat <<'EOF' > "$SDK_DIR/tools/bin/sdkmanager"
+          #!/usr/bin/env bash
+          args=()
+          for a in "$@"; do
+            if [[ "$a" == build-tools\;*rc* ]]; then
+              args+=("build-tools;36.0.0")
+            else
+              args+=("$a")
+            fi
+          done
+          exec "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${args[@]}"
+          EOF
+          chmod +x "$SDK_DIR/tools/bin/sdkmanager"
 
       - name: Install Buildozer and Cython
         run: |
@@ -47,8 +60,8 @@ jobs:
       - name: Build APK with Buildozer
         run: |
           source .venv/bin/activate
-          printf '\nandroid.skip_update = True\nandroid.accept_sdk_license = True\n' >> buildozer.spec
-          buildozer -v android debug
+          printf '\nandroid.accept_sdk_license = True\n' >> buildozer.spec
+          yes | buildozer -v android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
